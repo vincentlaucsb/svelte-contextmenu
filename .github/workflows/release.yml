@@ -5,6 +5,9 @@ on:
     types: [published]
   pull_request:
     paths: ['.github/workflows/release.yml']
+  push:
+    branches: ['**']
+    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: read
