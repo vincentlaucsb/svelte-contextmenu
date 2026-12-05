@@ -5,7 +5,7 @@
   let openInNewTab : boolean;
   let fireMenu : ContextMenu;
   let boldMenu : ContextMenu;
-  let menus = {};
+  let menus: Record<number, ContextMenu> = {};
 
   let boldSettings = bootstrapEnabled ? Settings.BootstrapCss() : Settings.DefaultCss();
   $: {

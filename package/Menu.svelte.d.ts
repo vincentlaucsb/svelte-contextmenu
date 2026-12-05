@@ -2,7 +2,7 @@
 /** @typedef {typeof __propDef.events}  MenuEvents */
 /** @typedef {typeof __propDef.slots}  MenuSlots */
 export default class Menu extends SvelteComponentTyped<{
-    settings?: Settings | undefined;
+    settings?: Settings | null | undefined;
     show?: ((clickEvent: ContextMenuMouseEvent) => void) | undefined;
     createHandler?: (() => (event: ContextMenuMouseEvent) => void) | undefined;
 }, {
@@ -21,7 +21,7 @@ import { ContextMenuMouseEvent } from "./ContextMenuMouseEvent";
 import { SvelteComponentTyped } from "svelte";
 declare const __propDef: {
     props: {
-        settings?: Settings | undefined;
+        settings?: Settings | null | undefined;
         show?: ((clickEvent: ContextMenuMouseEvent) => void) | undefined;
         createHandler?: (() => (event: ContextMenuMouseEvent) => void) | undefined;
     };

@@ -5,11 +5,13 @@
    * Once a menu has been made visible, these events will trigger
    * the close() function
    */
-  const CLOSE_LISTENERS = {
-      "click": document.body,
-      "contextmenu": document.body,
-      "scroll": document
-  };
+  function getCloseListeners(): [string, EventTarget][] {
+    return [
+      ["click", document.body],
+      ["contextmenu", document.body],
+      ["scroll", document]
+    ];
+  }
 
   import { onDestroy, onMount, setContext } from "svelte";
   import { writable } from "svelte/store";
@@ -22,7 +24,7 @@
   import { computeMenuStyle, getMenuClass } from "./menuUtilities";
 
   /** Menu Settings */
-  export let settings: Settings = null;
+  export let settings: Settings | null = null;
   const finalSettings = writable(settings || $defaultSettings);
 
   $: {
@@ -59,7 +61,7 @@
     return path[ctxMenuIdx - 1] as HTMLElement;
   }
 
-  function close(e?: ContextMenuMouseEvent) {
+  function close(e?: Event & Pick<ContextMenuMouseEvent, "contextMenuHandled">) {
     if (e?.contextMenuHandled) return;
 
     // Automatically close context menu if any child is clicked EXCEPT
@@ -70,10 +72,9 @@
 
     menuPosition = null;
 
-    Object.keys(CLOSE_LISTENERS).forEach((eventName) => {
-      const target = CLOSE_LISTENERS[eventName];
+    for (const [eventName, target] of getCloseListeners()) {
       target.removeEventListener(eventName, close);
-    });
+    }
 
     if (currentParentContainer !== null) {
       currentParentContainer.removeEventListener("scroll", close);
@@ -114,10 +115,9 @@
     clickEvent.preventDefault();
     currentMenu.set(ref);
 
-    Object.keys(CLOSE_LISTENERS).forEach((eventName) => {
-      const target = CLOSE_LISTENERS[eventName];
+    for (const [eventName, target] of getCloseListeners()) {
       target.addEventListener(eventName, close);
-    });
+    }
 
     // If a parent container w/ custom scrolling exists, then 
     // we attach a scroll listener there as well
