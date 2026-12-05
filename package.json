@@ -5,6 +5,7 @@
     "dev": "svelte-kit dev",
     "build": "svelte-kit build",
     "package": "svelte-kit package",
+    "postpackage": "node scripts/sort-package-exports.mjs",
     "preview": "svelte-kit preview",
     "test": "node --test test/menu.test.js",
     "prepare": "svelte-kit sync",
