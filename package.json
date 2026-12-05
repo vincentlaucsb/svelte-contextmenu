@@ -1,11 +1,13 @@
 {
   "name": "svelte-contextmenu",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "scripts": {
     "dev": "svelte-kit dev",
     "build": "svelte-kit build",
     "package": "svelte-kit package",
+    "postpackage": "node scripts/sort-package-exports.mjs",
     "preview": "svelte-kit preview",
+    "test": "node --test test/menu.test.js",
     "prepare": "svelte-kit sync",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-check --tsconfig ./tsconfig.json --watch"
@@ -14,6 +16,7 @@
     "@sveltejs/adapter-static": "^1.0.0-next.34",
     "@sveltejs/kit": "^1.0.0-next.348",
     "@tsconfig/svelte": "^3.0.0",
+    "esbuild": "0.14.42",
     "svelte": "^3.5.0",
     "svelte-check": "^2.7.2",
     "svelte-preprocess": "^4.10.7",

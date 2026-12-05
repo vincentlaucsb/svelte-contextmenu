@@ -1,10 +1,11 @@
 {
   "name": "svelte-contextmenu",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "devDependencies": {
     "@sveltejs/adapter-static": "^1.0.0-next.34",
     "@sveltejs/kit": "^1.0.0-next.348",
     "@tsconfig/svelte": "^3.0.0",
+    "esbuild": "0.14.42",
     "svelte": "^3.5.0",
     "svelte-check": "^2.7.2",
     "svelte-preprocess": "^4.10.7",
@@ -26,16 +27,16 @@
   },
   "license": "MIT",
   "exports": {
-    "./package.json": "./package.json",
+    ".": "./index.js",
     "./ContextMenuMouseEvent": "./ContextMenuMouseEvent.js",
     "./Divider.svelte": "./Divider.svelte",
-    ".": "./index.js",
     "./Menu.svelte": "./Menu.svelte",
     "./MenuItem.svelte": "./MenuItem.svelte",
-    "./menuUtilities": "./menuUtilities.js",
     "./Settings": "./Settings.js",
-    "./stores": "./stores.js",
     "./Stylesheet": "./Stylesheet.js",
+    "./menuUtilities": "./menuUtilities.js",
+    "./package.json": "./package.json",
+    "./stores": "./stores.js",
     "./utilities": "./utilities.js"
   },
   "svelte": "./index.js"
