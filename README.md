@@ -1,142 +1,73 @@
-# Vince's Svelte Context Menu
+# svelte-contextmenu
 
-A simple, no-frills context menu that works out of the box with Bootstrap but allows total customization. This context menu can be set up to work with `on:click` and `on:contextmenu`.
-
-By default, the context menu will appear to the bottom and right of where a click occurred. However, it automatically repositions itself if it overflows.
-
-[**Live Demo**](https://vincentlaucsb.github.io/context-menu/public/)
-
-### Install
-https://www.npmjs.com/package/svelte-contextmenu
-
-`npm install --save-dev svelte-contextmenu`
-
-## Basic Usage
-```svelte
-<script>
-  import ContextMenu, { Item, Divider, Settings } from "svelte-contextmenu";
-  let myMenu;
-</script>
-
-<button class="btn btn-primary" on:click={myMenu.createHandler()}>
-  Left Click Trigger
-</button>
-<button class="btn btn-primary" on:contextmenu={(e) => {
-    console.log("Activating context menu");
-    myMenu.show(e);
-  }}>
-  Right click Trigger
-</button>
-
-<ContextMenu bind:this={myMenu}>
-  <Item href="https://" target={linkTarget}>This will be rendered with an anchor tag</Item>
-  <Item>This will be rendered as a button</Item>
-  <Divider />
-  <Item>
-</ContextMenu>
-```
-
-## Using Custom Dropdown Items and Disabling Auto-Close Behavior
-While `svelte-context-menu` provides `Item` and `Divider` components which should satisfy most use-cases, you are not limited to those.
-For example, you can add forms and checkboxes to dropdown menus.
-
-Furthermore, while clicking on the menu will automatically close it, this behavior can be disabled for indivdual items. The `Item` component has an `autoclose` prop which may be set to `false`, while custom children may assign the `data-autoclose` attribute.
+Svelte 5 context menus and anchored dropdowns. Render components directly or pass Popright items. Install the beta with `npm install svelte-contextmenu@next`. [v1.0.3](https://github.com/vincentlaucsb/svelte-contextmenu/tree/b63c2fcd7cab69f3d139f6f771a63a37ed6585ae) remains on latest for Svelte 3 and 4.
 
 ```svelte
 <script lang="ts">
-  import ContextMenu, { Item, Divider, Settings } from "svelte-context-menu";
-
-  let openInNewTab = false;
-  let fireMenu : ContextMenu;
-  
-  $: linkTarget = openInNewTab ? "blank" : "";
+  import Menu, { Item, Divider, Settings, type ContextMenuHandle } from 'svelte-contextmenu';
+  let menu: ContextMenuHandle;
+  let copies = $state(0);
+  let autosave = $state(false);
+  const settings = Settings.DefaultCss();
+  settings.Item.Class.push('fw-bold');
 </script>
 
-<ContextMenu bind:this={fireMenu}>
-  <Item href="https://youtu.be/PvF9PAxe5Ng?t=7" target={linkTarget}>⛽ Give me fuel</Item>
-  <Item href="https://youtu.be/PvF9PAxe5Ng?t=8" target={linkTarget}>🔥 Give me fire</Item>
-  <Item href="https://youtu.be/PvF9PAxe5Ng?t=9" target={linkTarget}>🧞‍♀️ Give me that which I desire</Item>
+<button onclick={e => menu.show(e)} oncontextmenu={e => menu.show(e)}
+  onkeydown={e => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menu.show(e) }}>
+  Actions
+</button>
+<Menu bind:this={menu} {settings}>
+  <Item onclick={() => copies++}>Copy <strong>{copies}</strong></Item>
+  <Item href="/help" target="_blank" rel="noopener">Help</Item>
   <Divider />
-  <form class="px-3 py-1" data-autoclose="false">
-    <div class="form-check">
-      <input type="checkbox" class="form-check-input" id="dropdownCheck" bind:checked={openInNewTab}>
-      <label class="form-check-label" for="dropdownCheck">
-        Open links in a new tab
-      </label>
-    </div>
-  </form>
-</ContextMenu>
+  <Item autoclose={false} onclick={() => autosave = !autosave}>Toggle</Item>
+  <div data-autoclose="false">
+    <label><input type="checkbox" bind:checked={autosave} /> Autosave</label>
+  </div>
+</Menu>
 ```
+
+Use Svelte 5.20+ in the 5.x line. Bind the handle once and call show from any number of triggers. createHandler() returns the same handler. Call open({target, x, y, context}), close() or read isOpen. Coordinates are viewport pixels. Call the handle after mounting. DropdownMenu anchors to the target. Header, CheckboxItem with bind:checked, Item with shortcut or variant="danger", and Submenu with label compose alongside arbitrary markup. One child submenu level is supported. CheckboxItem stays open by default. Keep native controls outside command buttons.
+
+## Data menus
+
+```svelte
+<script lang="ts">
+  import ContextMenu from 'svelte-contextmenu';
+  let menu: ContextMenu;
+  let result = $state('');
+</script>
+
+<button onclick={e => menu.show(e)}>Actions</button>
+<ContextMenu bind:this={menu}
+  items={context => [
+    { id: 'copy', label: context.target?.textContent || 'Copy', shortcut: 'Ctrl+C' },
+    { type: 'separator' },
+    { id: 'delete', label: 'Delete', variant: 'danger' }
+  ]}
+  onSelect={({id}) => result = id} />
+<p>{result}</p>
+```
+
+Items and children are mutually exclusive. A synchronous resolver runs on opening. Use Popright actions, labels, headers, separators and one level of submenus. The core data renderer skips radio and checkbox descriptors. Use component children for inputs and anchors. Item autoclose or a data action's closeOnSelect overrides the menu prop, which overrides Behavior.CloseOnSelect. The other behavior props are closeOnEscape and closeOnScroll. These three settings default to true.
+
 ## Styling
-For convenience, the context menus come with styling. However, you may override the default styling on a global 
-or an individual basis.
 
-### CSS Variables
-In most cases, the default styling can be changed to meet one's needs by defining 
-CSS variables.
-
-```css
-:root {
-  --ctx-menu-background: #eeeeee;
-  --ctx-menu-border: 1px solid #aaaaaa;
-  --ctx-menu-border-radius: 0.5rem;
-  --ctx-menu-hover-bg: #bbbbbb;
-  --ctx-menu-font-size: 0.9rem;
-  --ctx-menu-padding: 0.375rem 0.5rem;
-}
+```ts
+import { Settings, defaultSettings } from 'svelte-contextmenu';
+const local = Settings.DefaultCss().clone();
+local.Item.Class.push('bold');
+local.Item.DangerClass = ['destructive'];
+local.Behavior.CloseOnScroll = false;
+// Set global defaults from a client entry point only.
+defaultSettings.set(local);
 ```
 
-More variables can be found by inspecting the rendered context menu.
+- Local settings replace the store. Change arrays before use, reassign a cloned prop or call defaultSettings.update after editing. Menu.Class and Menu.VisibleClass style the root and its open state. Item.Class targets the button or link. Item.ActiveClass, DisabledClass and DangerClass reflect state. Divider, Header, Shortcut, Icon and Submenu also expose Class.
+- new Settings() keeps structural classes. Settings.DefaultCss() supports --ctx-menu-background, --ctx-menu-color, --ctx-menu-border, --ctx-menu-border-radius, --ctx-menu-font-size, --ctx-menu-padding, --ctx-menu-hover-bg, --ctx-menu-item-padding and --ctx-menu-divider-color/size/margin. Set variables on a global menu class or body because menus portal to body.
+- For Bootstrap install bootstrap@5, import 'bootstrap/dist/css/bootstrap.min.css' and use Settings.BootstrapCss(). For Popright install popright@^0.2.0, import 'popright/styles.css' and use Settings.PoprightCss(). Theme.Mode accepts automatic, light, dark or system. Scope vendor CSS when mixing themes. The package imports neither stylesheet.
+- useBootstrap(), useDefaultStyles() and usePoprightStyles() replace client defaults. See [migration](MIGRATION.md) for legacy on:click, class names, changed DOM and removed internals.
 
-### Individual Styling
-`svelte-contextmenu` comes with default CSS classes, and they may be appended to or replaced entirely via the `Settings` class.
+## Development
 
-```svelte
-<script>
-  import ContextMenu, { Item, Divider, Settings } from "svelte-contextmenu";
-
-  // Use default CSS class names *without* styling
-  const boldSettings = new Settings();
-
-  /* Alternative 1: Build off of default styling 
-   * const boldSettings = Settings.DefaultCSS();
-   */
-
-  /* Alternative 2: Build off of Bootstrap styling 
-   * const boldSettings = Settings.BootstrapCss();
-   */
-
-  boldSettings.Item.Class.push("fw-bold");
-</script>
-
-<ContextMenu bind:this={boldMenu} settings={boldSettings}>
-```
-
-### Global Styling
-In the above example, settings were created and applied to a single instance. However,
-settings can also be set globally using the `defaultSettings` store.
-
-```svelte
-<script>
-  import ContextMenu, { defaultSettings, Settings } from "svelte-contextmenu";
-
-  const boldSettings = new Settings();
-  boldSettings.ItemContent.Class.push("fw-bold");
-
-  // Set global styles to `boldSettings`
-  defaultSettings.set(boldSettings);
-</script>
-```
-
-#### Bootstrap Styling: A shorthand
-`svelte-contextmenu` contains a simple `useBootstrap()` function that may be called at
-the top of your app to make the menu use Bootstrap 5 classes everywhere.
-
-```svelte
-<script>
-  import ContextMenu, { useBootstrap } from "svelte-contextmenu";
-
-  // Use Bootstrap 5 classes globally
-  useBootstrap();
-</script>
-```
+Run `npm ci`, `npx playwright install chromium`, `npm run package`, `npm test`, `npm run check` and `npm run test:site`. The last command checks the production build below /svelte-contextmenu/. For root hosting run `npm run build` then `npm run preview`. Use `npm run dev` for the [docs](http://localhost:5173/docs/), [examples](http://localhost:5173/docs/examples/) and [playground](http://localhost:5173/playground/). See [release checks](RELEASE.md).

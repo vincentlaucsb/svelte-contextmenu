@@ -15,7 +15,7 @@ permissions:
 jobs:
   package:
     name: Test and pack the npm release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,8 +23,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm run package
       - run: npm test
+      - run: npm run check
+      - run: npm run test:site
       - name: Pack the tested component and verify its version
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -35,7 +38,7 @@ jobs:
             exit 1
           fi
           mkdir -p "$RUNNER_TEMP/release"
-          (cd package && npm pack --pack-destination "$RUNNER_TEMP/release")
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"
           cd "$RUNNER_TEMP/release"
           tarball="svelte-contextmenu-$version.tgz"
           tar -xOzf "$tarball" package/package.json | jq -e --arg version "$version" '.name == "svelte-contextmenu" and .version == $version'

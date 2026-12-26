@@ -1,172 +1,159 @@
-<script type="ts">
-  type MenuPosition = [number, number] | null;
-
-  /**
-   * Once a menu has been made visible, these events will trigger
-   * the close() function
-   */
-  function getCloseListeners(): [string, EventTarget][] {
-    return [
-      ["click", document.body],
-      ["contextmenu", document.body],
-      ["scroll", document]
-    ];
-  }
-
-  import { onDestroy, onMount, setContext } from "svelte";
-  import { writable } from "svelte/store";
-
-  import type { ContextMenuMouseEvent } from "./ContextMenuMouseEvent";
-
-  import type Settings from "./Settings";
-  import { createStyleString, findParentWithScroll } from "./utilities";
-  import { currentMenu, defaultSettings } from "./stores";
-  import { computeMenuStyle, getMenuClass } from "./menuUtilities";
-
-  /** Menu Settings */
-  export let settings: Settings | null = null;
-  const finalSettings = writable(settings || $defaultSettings);
-
-  $: {
-    // Update settings on change
-    $finalSettings = settings || $defaultSettings;
-    setContext("settings", finalSettings);
-  }
-
-  /** Menu State */
-  let menuPosition: MenuPosition = null;
-  $: menuClass = getMenuClass(menuPosition, $finalSettings);
-  $: menuStyle = computeMenuStyle(menuPosition);
-
-  let currentParentContainer : HTMLElement | null = null;
-  let ref : any;
-
-  const currentMenuUnsub = currentMenu.subscribe(value => {
-    // If the menu is currently active, but another menu has popped up
-    // then close this menu
-    if ((menuPosition) && (value !== ref)) {
-      close();
-    }
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import {
+    createContextMenu,
+    createHeadlessMenu,
+    type OpenInput,
+    type HeadlessMenuInstance,
+    type ContextMenuInstance,
+  } from 'popright';
+  import { defaultSettings } from './stores.js';
+  import { resolveSettings } from './Settings.js';
+  import Surface from './Surface.svelte';
+  import type { MenuProps } from './context.js';
+  let props: MenuProps = $props();
+  let settings = $derived((props.settings ?? $defaultSettings).clone());
+  let config = $derived({
+    ...resolveSettings(settings, props),
+    placement: props.dropdown ? ('target' as const) : ('cursor' as const),
+    menuType: props.dropdown ? ('dropdown' as const) : ('context' as const),
+    zIndex: 9999,
   });
-
-  /**
-   * Given a click event path, get the immediate child of the ContextMenu
-   * that was clicked
-   * @param {EventTarget[]} path
-   */
-  function getImmediateChild(path?: EventTarget[]) {
-    if (path === null || path === undefined) return null;
-
-    const ctxMenuIdx = path.indexOf(ref);
-    return path[ctxMenuIdx - 1] as HTMLElement;
+  let surface: ReturnType<typeof Surface> | undefined = $state();
+  let instance: HeadlessMenuInstance | ContextMenuInstance | undefined;
+  let opened = $state(false as boolean);
+  let last: OpenInput = {};
+  export { opened as isOpen };
+  export function close() {
+    instance?.close();
   }
-
-  function close(e?: Event & Pick<ContextMenuMouseEvent, "contextMenuHandled">) {
-    if (e?.contextMenuHandled) return;
-
-    // Automatically close context menu if any child is clicked EXCEPT
-    // items with the "autoclose" attribute set to false
-    const autoclose = getImmediateChild(e?.composedPath())?.dataset['autoclose'];
-    if (autoclose === "false")
-      return;
-
-    menuPosition = null;
-
-    for (const [eventName, target] of getCloseListeners()) {
-      target.removeEventListener(eventName, close);
-    }
-
-    if (currentParentContainer !== null) {
-      currentParentContainer.removeEventListener("scroll", close);
-      currentParentContainer = null;
-    }
+  export function open(input: OpenInput = {}) {
+    last = input;
+    instance?.open(input);
   }
-
-  /**
-   * Create an event handler, for mouse events, that
-   * activates the context menu
-   */
+  export function show(event: MouseEvent | KeyboardEvent) {
+    event.preventDefault();
+    const target =
+      event.currentTarget instanceof Element
+        ? event.currentTarget
+        : event.target instanceof Element
+          ? event.target
+          : undefined;
+    const rect = target?.getBoundingClientRect();
+    const keyboard =
+      !('clientX' in event) || (event.clientX === 0 && event.clientY === 0 && event.detail === 0);
+    open({
+      target,
+      triggerEvent: event,
+      x: keyboard ? rect?.left : event.clientX,
+      y: keyboard ? rect?.bottom : event.clientY,
+    });
+  }
   export function createHandler() {
-    return (event: ContextMenuMouseEvent) => show(event);
+    return show;
   }
-
-  export function show(clickEvent: ContextMenuMouseEvent) {
-    const { pageX, pageY } = clickEvent;
-    clickEvent.contextMenuHandled = true;
-
-    menuPosition = [pageX, pageY];
-
-    /*
-     * This is a hack so we can get dimensions of the menu.
-     * This will not cause the menu to render.
-     * See: https://stackoverflow.com/questions/35519137/how-do-you-find-the-dimensions-of-a-display-none-element
-     */
-    ref.style = "display: block";
-
-    let refDims = ref.getBoundingClientRect();
-    if (pageX + refDims.width > window.innerWidth) {
-      // Will overflow to the right
-      menuPosition = [pageX - refDims.width, pageY];
-    }
-    else if (pageY + refDims.height > window.innerHeight) {
-      menuPosition = [pageX, pageY - refDims.height]
-    }
-
-    clickEvent.preventDefault();
-    currentMenu.set(ref);
-
-    for (const [eventName, target] of getCloseListeners()) {
-      target.addEventListener(eventName, close);
-    }
-
-    // If a parent container w/ custom scrolling exists, then 
-    // we attach a scroll listener there as well
-    currentParentContainer = findParentWithScroll(clickEvent);
-    if (currentParentContainer !== null) {
-      currentParentContainer.addEventListener("scroll", close);
-    }
+  function refresh() {
+    if (instance && 'refresh' in instance) instance.update({});
   }
-
-  onMount(() => {
-    let portal = document.getElementById("context-menu-portal");
-
-    if (portal === null) {
-      portal = document.createElement('div');
-      portal.id = "context-menu-portal";
-      portal.setAttribute("style", createStyleString({
-        position: "absolute",
-        top: 0,
-        left: 0
-      }));
-      document.body.append(portal);
-    }
-
-    portal.appendChild(ref);
+  let data = $derived(props.items !== undefined);
+  $effect(() => {
+    const host = surface;
+    const useData = data;
+    if (!useData && !host) return;
+    const options = {
+      ...untrack(() => config),
+      onOpen({ root }: import('popright').MenuOpenEvent) {
+        root.setAttribute('aria-label', props.label ?? 'Actions');
+        opened = true;
+      },
+      onClose() {
+        opened = false;
+      },
+      onSelect: (event: import('popright').MenuSelectEvent) => props.onSelect?.(event),
+    };
+    const menu = useData
+      ? createContextMenu({ ...options, items: untrack(() => props.items!), trigger: 'manual' })
+      : createHeadlessMenu({ ...options, ...host!.surface() });
+    instance = menu;
+    return () => {
+      menu.destroy();
+      instance = undefined;
+    };
   });
-
-  onDestroy(() => {
-    currentMenuUnsub();
+  $effect(() => {
+    const opts = config,
+      items = props.items;
+    if (items !== undefined && props.children)
+      throw new Error('Supply either items or children, never both.');
+    untrack(() => {
+      if (!instance) return;
+      if ('refresh' in instance) instance.update(opts);
+      else if (items) {
+        const wasOpen = instance.isOpen;
+        if (wasOpen) instance.close();
+        instance.update({ ...opts, items });
+        if (wasOpen) instance.open({ ...last, triggerEvent: undefined });
+      }
+    });
   });
 </script>
 
-<ul class={menuClass} style={menuStyle} bind:this={ref}>
-  <slot></slot>
-</ul>
+{#if !data && props.children}
+  <Surface bind:this={surface} {settings} label={props.label ?? 'Actions'} {refresh}>
+    {@render props.children()}
+  </Surface>
+{/if}
 
 <style>
-  .context-menu.context-menu-default {
-    background-color: var(--ctx-menu-background, #eeeeee);
-    border: var(--ctx-menu-border, 1px solid #aaaaaa);
+  :global(.context-menu.context-menu-default) {
+    background: var(--ctx-menu-background, #eee);
+    color: var(--ctx-menu-color, #212121);
+    border: var(--ctx-menu-border, 1px solid #aaa);
     border-radius: var(--ctx-menu-border-radius, 0.25rem);
     font-size: var(--ctx-menu-font-size, inherit);
-    margin: 0;
     padding: var(--ctx-menu-padding, 0.25rem 0);
-    display: none;
-    list-style-type: none;
+    box-sizing: border-box;
+    margin: 0;
     white-space: nowrap;
+    max-width: calc(100vw - 16px);
   }
-  
-  .context-menu.context-menu-default.show {
-    display: initial;
+  :global(.context-menu-item.context-menu-default) {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    text-decoration: none;
+    text-align: inherit;
+    padding: var(--ctx-menu-item-padding, 0.375rem 0.5rem);
+    width: 100%;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: none;
+    box-sizing: border-box;
+  }
+  :global(.context-menu-item.context-menu-default:is(:hover, [data-active])) {
+    background: var(--ctx-menu-hover-bg, #ddd);
+  }
+  :global(.context-menu-default .context-menu-disabled) {
+    opacity: 0.55;
+    cursor: default;
+  }
+  :global(.context-menu-default .context-menu-danger) {
+    color: var(--ctx-menu-danger, #b02323);
+  }
+  :global(.context-menu-default .context-menu-shortcut) {
+    margin-inline-start: auto;
+    font-size: 0.85em;
+  }
+  :global(.context-menu-default .context-menu-header) {
+    padding: 0.4em 0.6em;
+    font-weight: bold;
+  }
+  :global(.context-menu-divider.context-menu-default) {
+    border: 0;
+    background: var(--ctx-menu-divider-color, #aaa);
+    height: var(--ctx-menu-divider-size, 1px);
+    margin: var(--ctx-menu-divider-margin, 0.5rem 0);
   }
 </style>

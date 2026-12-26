@@ -1,17 +1,14 @@
 import adapter from '@sveltejs/adapter-static';
-import preprocess from 'svelte-preprocess';
-
-/** @type {import('@sveltejs/kit').Config} */
-const config = {
-	// Consult https://github.com/sveltejs/svelte-preprocess
-	// for more information about preprocessors
-	preprocess: preprocess(),
-
-	kit: {
-		adapter: adapter({
-      fallback: '200.html'
-    })
-	}
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+export default {
+  preprocess: vitePreprocess(),
+  kit: {
+    adapter: adapter(),
+    prerender: {
+      handleMissingId({ id, path, message }) {
+        if (!path.endsWith('/playground/') || !id.startsWith('v1=')) throw new Error(message);
+      },
+    },
+    paths: { base: process.env.BASE_PATH || '' },
+  },
 };
-
-export default config;
