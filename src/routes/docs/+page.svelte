@@ -19,7 +19,7 @@
 
 <h1>Getting started</h1>
 <p>
-  For Svelte 5.20 or newer in the 5.x line, install the beta with <code>
+  For Svelte 5.30 or newer in the 5.x line, install the beta with <code>
     npm install svelte-contextmenu@next
   </code>. For Svelte 3 or 4 keep <code>svelte-contextmenu@1.0.3</code>.
 </p>

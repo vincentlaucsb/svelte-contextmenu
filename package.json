@@ -81,7 +81,7 @@
     "prepack": "npm run package"
   },
   "peerDependencies": {
-    "svelte": "^5.20.0"
+    "svelte": "^5.30.0"
   },
   "dependencies": {
     "popright": "^0.2.0"

@@ -27,7 +27,9 @@ Svelte 5 context menus and anchored dropdowns. Render components directly or pas
 </Menu>
 ```
 
-Use Svelte 5.20+ in the 5.x line. Bind the handle once and call show from any number of triggers. createHandler() returns the same handler. Call open({target, x, y, context}), close() or read isOpen. Coordinates are viewport pixels. Call the handle after mounting. DropdownMenu anchors to the target. Header, CheckboxItem with bind:checked, Item with shortcut or variant="danger", and Submenu with label compose alongside arbitrary markup. One child submenu level is supported. CheckboxItem stays open by default. Keep native controls outside command buttons.
+Use Svelte 5.30+ in the 5.x line. The published beta.1 peer range also allows older compilers. See [SSR compatibility](MIGRATION.md#ssr-compatibility) before upgrading.
+
+Bind the handle once and call show from any number of triggers. createHandler() returns the same handler. Call open({target, x, y, context}), close() or read isOpen. Coordinates are viewport pixels. Call the handle after mounting. DropdownMenu anchors to the target. Header, CheckboxItem with bind:checked, Item with shortcut or variant="danger", and Submenu with label compose alongside arbitrary markup. One child submenu level is supported. CheckboxItem stays open by default. Keep native controls outside command buttons.
 
 ## Data menus
 
