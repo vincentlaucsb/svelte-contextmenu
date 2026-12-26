@@ -1,71 +1,111 @@
-import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { chromium } from 'playwright';
+import { resolve } from 'node:path';
+import { exercise } from './compatibility.mjs';
 
-import { build } from 'esbuild';
-import { compile } from 'svelte/compiler';
-
-const run = promisify(execFile);
-const fixtureDirectory = dirname(fileURLToPath(import.meta.url));
-
-async function bundle(entry, generate, outfile) {
-  await build({
-    entryPoints: [join(fixtureDirectory, entry)],
-    bundle: true,
-    platform: generate === 'ssr' ? 'node' : 'browser',
-    outfile,
-    plugins: [{
-      name: 'svelte',
-      setup(builder) {
-        builder.onLoad({ filter: /\.svelte$/ }, async ({ path }) => {
-          const source = await readFile(path, 'utf8');
-          const { js } = compile(source, { filename: path, generate });
-          return { contents: js.code };
-        });
-      }
-    }]
+test('packaged Node SSR and Chromium hydration', async (t) => {
+  const server = await createServer({
+    configFile: false,
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0 },
+    plugins: [svelte({ configFile: false })],
+    resolve: { alias: { 'svelte-contextmenu': resolve('dist/index.js') } },
+    ssr: { noExternal: ['popright'] },
   });
-}
+  t.after(() => server.close());
+  await server.listen();
+  const { render } = await server.ssrLoadModule('svelte/server');
+  const fixtures = {};
+  for (const name of ['Fixture', 'Compatibility']) {
+    const file = '/test/' + name + '.svelte';
+    const view = await server.ssrLoadModule(file);
+    const { body } = render(view.default);
+    assert.match(body, /Copy/);
+    assert.equal(typeof document, 'undefined');
+    fixtures[name] =
+      '<!doctype html><html lang="en"><title>Menu tests</title><main>' +
+      body +
+      '</main><script type="module" src="/test/mount.js"></script></html>';
+  }
 
-async function temporaryDirectory(t) {
-  const directory = await mkdtemp(join(tmpdir(), 'svelte-contextmenu-'));
-  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
-  return directory;
-}
-
-test('the packaged menu renders in Node without browser globals', async (t) => {
-  assert.equal(typeof document, 'undefined');
-  assert.equal(typeof window, 'undefined');
-
-  const app = join(await temporaryDirectory(t), 'fixture.cjs');
-  await bundle('Fixture.svelte', 'ssr', app);
-  const { default: fixture } = await import(pathToFileURL(app));
-  const { html } = fixture.default.render();
-
-  assert.match(html, /<ul class="context-menu context-menu-default\b/);
-  assert.match(html, /Menu item/);
-  assert.doesNotMatch(html, /context-menu-default show/);
-});
-
-test('the packaged menu opens and dismisses in Chromium', async (t) => {
-  const windowsChrome = join(process.env.ProgramFiles || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe');
-  const browser = process.env.CHROME_BIN || (process.platform === 'win32' && existsSync(windowsChrome)
-    ? windowsChrome
-    : 'google-chrome');
-  const directory = await temporaryDirectory(t);
-  const page = join(directory, 'index.html');
-  await bundle('browser.js', 'dom', join(directory, 'browser.js'));
-  await writeFile(page, '<!doctype html><html><body><script src="browser.js" defer></script></body></html>');
-
-  const { stdout } = await run(browser, [
-    '--headless', '--no-sandbox', '--disable-gpu', '--dump-dom',
-    `--user-data-dir=${join(directory, 'profile')}`, String(pathToFileURL(page))
-  ], { timeout: 30000 });
-  assert.match(stdout, /data-test-result="passed"/, stdout);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 800, height: 500 } });
+  page.setDefaultTimeout(4500);
+  const errors = [];
+  page.on('pageerror', (err) => {
+    console.error(err);
+    errors.push(err.message);
+  });
+  page.on('console', (msg) => {
+    if (/hydration|error/i.test(msg.text())) {
+      console.error(msg.text());
+      errors.push(msg.text());
+    }
+  });
+  async function visit(name) {
+    await page.route('**/' + name, (route) =>
+      route.fulfill({ body: fixtures[name], contentType: 'text/html' }),
+    );
+    await page.goto(server.resolvedUrls.local[0] + name);
+    await page.waitForSelector('body[ready]');
+  }
+  await visit('Compatibility');
+  await exercise(page, process.env.SHOTS);
+  await page.locator('#one').click();
+  await page.locator('#store').evaluate((button) => button.click());
+  await page.locator('button.updated').waitFor();
+  await visit('Fixture');
+  const showing = page.locator('.context-menu:visible');
+  const key = (k) => page.keyboard.press(k);
+  const click = (selector) => page.locator(selector).click();
+  await page.locator('#one').click({ button: 'right' });
+  await showing.waitFor();
+  await click('strong');
+  await page.waitForSelector('.context-menu:visible', { state: 'hidden' });
+  assert.match(await page.locator('output').textContent(), /^1 false/);
+  await click('#one');
+  await page.getByText('Toggle', { exact: true }).click();
+  assert.equal(await showing.count(), 1);
+  await showing.locator('input').focus();
+  await key('Space');
+  assert.match(await page.locator('output').textContent(), /^1 false/);
+  await key('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'one');
+  await click('#drop');
+  await key('Space');
+  assert.match(await page.locator('output').textContent(), /^1 true/);
+  await key('ArrowDown');
+  await key('ArrowRight');
+  await page.getByText('Duplicate').waitFor();
+  await key('ArrowLeft');
+  assert.equal(await showing.count(), 1);
+  await key('ArrowRight');
+  await key('Enter');
+  assert.match(await page.locator('output').textContent(), /^2 true/);
+  await click('#data');
+  await showing.locator('.file-icon').first().waitFor();
+  assert.equal(await showing.locator('.hint').count(), 1);
+  assert.equal(await showing.locator('.fw-bold').count(), 2);
+  assert.equal(await showing.getByText('Hidden').count(), 0);
+  await key('Escape');
+  await click('#disable');
+  await click('#data');
+  await showing.locator('.context-menu-disabled').waitFor();
+  await key('Enter');
+  assert.match(await page.locator('output').textContent(), /delete/);
+  await click('#one');
+  await page.locator('#update').evaluate((el) => el.click());
+  await showing.locator('.replaced').first().waitFor();
+  await page.locator('#other').evaluate((el) => el.click());
+  assert.equal(await showing.count(), 0);
+  await page.locator('#one').evaluate((el) => el.click());
+  await showing.waitFor();
+  assert.equal(await page.locator('[data-popright-menu]').count(), 0);
+  await page.locator('#remove').evaluate((el) => el.click());
+  assert.equal(await page.locator('strong').count(), 0);
+  assert.deepEqual(errors, []);
 });
